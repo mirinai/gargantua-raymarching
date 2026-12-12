@@ -2,16 +2,11 @@ import * as THREE from 'three';
 import { THEMES, CAMERA_PRESETS, DEFAULT_PARAMS } from './config.js';
 import { createScene } from './scene/createScene.js';
 import { BlackHoleSystem } from './scene/BlackHoleSystem.js';
-import { createStarfield } from './scene/Starfield.js';
 
 const container = document.getElementById('canvas-container');
 const { scene, camera, composer, bloomPass, controls } = createScene(container);
 
-const starfield = createStarfield(8000);
-scene.add(starfield.group);
-
 const blackHole = new BlackHoleSystem(DEFAULT_PARAMS.theme);
-blackHole.group.rotation.z = THREE.MathUtils.degToRad(11);
 scene.add(blackHole.group);
 
 const camTransition = {
@@ -77,7 +72,9 @@ bloomSlider.addEventListener('input', (e) => {
 });
 
 // 자동 공전 토글 & H키 HUD 숨김
-document.getElementById('autorotate-toggle').addEventListener('change', (e) => {
+const autoRotateToggle = document.getElementById('autorotate-toggle');
+autoRotateToggle.checked = DEFAULT_PARAMS.autoRotate;
+autoRotateToggle.addEventListener('change', (e) => {
   controls.autoRotate = e.target.checked;
 });
 
@@ -102,7 +99,6 @@ function animate() {
   }
 
   controls.update();
-  starfield.update(elapsed);
   blackHole.update(elapsed, camera);
   composer.render();
 }

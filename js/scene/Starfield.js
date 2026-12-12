@@ -1,134 +1,101 @@
 import * as THREE from 'three';
-import { NOISE_GLSL } from '../shaders/noise.glsl.js';
+import { THEMES, CAMERA_PRESETS, DEFAULT_PARAMS } from './config.js';
+import { createScene } from './scene/createScene.js';
+import { BlackHoleSystem } from './scene/BlackHoleSystem.js';
 
-const NEBULA_VERT = /* glsl */ `
-  varying vec3 vDir;
-  void main() {
-    vDir = normalize(position);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
+const container = document.getElementById('canvas-container');
+const { scene, camera, composer, bloomPass, controls } = createScene(container);
 
-const NEBULA_FRAG = /* glsl */ `
-  ${NOISE_GLSL}
-  varying vec3 vDir;
+const blackHole = new BlackHoleSystem(DEFAULT_PARAMS.theme);
+scene.add(blackHole.group);
 
-  void main() {
-    float band = exp(-abs(vDir.y * 2.4 + vDir.x * 0.6) * 2.6);
-    float n1 = fbm(vDir * 2.6);
-    float n2 = fbm(vDir * 5.2 + vec3(4.2, 1.8, 9.1));
+const camTransition = {
+  active: false,
+  targetPos: new THREE.Vector3(),
+  targetLook: new THREE.Vector3(),
+};
 
-    vec3 deepSpace = vec3(0.005, 0.007, 0.015);
-    vec3 nebulaBlue = vec3(0.025, 0.05, 0.12) * n1 * band;
-    vec3 nebulaWarm = vec3(0.09, 0.03, 0.06) * safePow(n2, 2.2) * band;
+controls.addEventListener('start', () => {
+  camTransition.active = false;
+});
 
-    vec3 color = deepSpace + nebulaBlue + nebulaWarm;
-    gl_FragColor = vec4(sanitizeHDR(color), 1.0);
-  }
-`;
-
-const STAR_VERT = /* glsl */ `
-  uniform float uTime;
-  uniform float uPixelRatio;
-
-  attribute float aSize;
-  attribute float aPhase;
-  attribute vec3 aColor;
-
-  varying vec3 vColor;
-  varying float vTwinkle;
-
-  void main() {
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
-    gl_PointSize = clamp(aSize * uPixelRatio * (180.0 / max(-mvPosition.z, 0.1)), 1.0, 7.0);
-
-    vColor = aColor;
-    vTwinkle = 0.65 + 0.35 * sin(uTime * 1.8 + aPhase);
-  }
-`;
-
-const STAR_FRAG = /* glsl */ `
-  varying vec3 vColor;
-  varying float vTwinkle;
-
-  void main() {
-    float d = length(gl_PointCoord - 0.5);
-    if (d > 0.5) discard;
-    float edge = max(1.0 - d * 2.0, 0.0001);
-    float alpha = pow(edge, 2.2) * vTwinkle;
-    gl_FragColor = vec4(clamp(vColor, vec3(0.0), vec3(4.0)), clamp(alpha, 0.0, 1.0));
-  }
-`;
-
-export function createStarfield(starCount = 8000) {
-  const group = new THREE.Group();
-
-  const domeGeo = new THREE.SphereGeometry(190, 32, 32);
-  const domeMat = new THREE.ShaderMaterial({
-    vertexShader: NEBULA_VERT,
-    fragmentShader: NEBULA_FRAG,
-    side: THREE.BackSide,
-    depthWrite: false,
-  });
-  group.add(new THREE.Mesh(domeGeo, domeMat));
-
-  const positions = new Float32Array(starCount * 3);
-  const sizes = new Float32Array(starCount);
-  const phases = new Float32Array(starCount);
-  const colors = new Float32Array(starCount * 3);
-
-  const starPalette = [
-    new THREE.Color('#cce4ff'),
-    new THREE.Color('#ffffff'),
-    new THREE.Color('#ffe8c2'),
-    new THREE.Color('#ffb888'),
-  ];
-
-  for (let i = 0; i < starCount; i++) {
-    const r = 65 + Math.random() * 100;
-    const theta = Math.random() * Math.PI * 2;
-    const u = Math.random() * 2 - 1;
-    const phi = Math.acos(Math.sign(u) * Math.pow(Math.abs(u), 1.35));
-
-    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    positions[i * 3 + 1] = r * Math.cos(phi);
-    positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-
-    sizes[i] = Math.pow(Math.random(), 2.2) * 3.8 + 0.8;
-    phases[i] = Math.random() * Math.PI * 2;
-
-    const c = starPalette[Math.floor(Math.random() * starPalette.length)];
-    colors[i * 3] = c.r;
-    colors[i * 3 + 1] = c.g;
-    colors[i * 3 + 2] = c.b;
-  }
-
-  const starGeo = new THREE.BufferGeometry();
-  starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  starGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-  starGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
-  starGeo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
-
-  const starMat = new THREE.ShaderMaterial({
-    vertexShader: STAR_VERT,
-    fragmentShader: STAR_FRAG,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    uniforms: {
-      uTime: { value: 0 },
-      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
-    },
-  });
-
-  group.add(new THREE.Points(starGeo, starMat));
-
-  return {
-    group,
-    update(elapsed) {
-      starMat.uniforms.uTime.value = elapsed;
-      group.rotation.y = elapsed * 0.008;
-    },
-  };
+function moveCameraTo(presetKey) {
+  const preset = CAMERA_PRESETS[presetKey];
+  if (!preset) return;
+  camTransition.targetPos.set(...preset.position);
+  camTransition.targetLook.set(...preset.target);
+  camTransition.active = true;
 }
+
+document.getElementById('theme-buttons').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-theme]');
+  if (!btn) return;
+  document.querySelectorAll('#theme-buttons .pill').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+
+  const key = btn.dataset.theme;
+  const theme = THEMES[key];
+  if (!theme) return;
+
+  document.body.classList.toggle('mode-scientific', key === 'scientific');
+  document.getElementById('hud-badge').textContent = theme.badge;
+  document.getElementById('mode-desc').textContent = theme.desc;
+  blackHole.setTheme(key);
+});
+
+document.getElementById('camera-buttons').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-preset]');
+  if (!btn) return;
+  document.querySelectorAll('#camera-buttons .pill').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  moveCameraTo(btn.dataset.preset);
+});
+
+const speedSlider = document.getElementById('speed-slider');
+const speedValue = document.getElementById('speed-value');
+speedSlider.addEventListener('input', (e) => {
+  const val = parseFloat(e.target.value);
+  speedValue.textContent = `${val.toFixed(1)}x`;
+  blackHole.setSpeed(val);
+});
+
+const bloomSlider = document.getElementById('bloom-slider');
+const bloomValue = document.getElementById('bloom-value');
+bloomSlider.addEventListener('input', (e) => {
+  const val = parseFloat(e.target.value);
+  bloomValue.textContent = val.toFixed(2);
+  bloomPass.strength = val;
+});
+
+const autoRotateToggle = document.getElementById('autorotate-toggle');
+autoRotateToggle.checked = DEFAULT_PARAMS.autoRotate;
+autoRotateToggle.addEventListener('change', (e) => {
+  controls.autoRotate = e.target.checked;
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'h') {
+    document.body.classList.toggle('hud-hidden');
+  }
+});
+
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const elapsed = clock.getElapsedTime();
+
+  if (camTransition.active) {
+    camera.position.lerp(camTransition.targetPos, 0.055);
+    controls.target.lerp(camTransition.targetLook, 0.055);
+    if (camera.position.distanceTo(camTransition.targetPos) < 0.08) {
+      camTransition.active = false;
+    }
+  }
+
+  controls.update();
+  blackHole.update(elapsed, camera);
+  composer.render();
+}
+
+animate();
