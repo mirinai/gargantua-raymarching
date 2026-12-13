@@ -6,26 +6,47 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CAMERA_PRESETS, DEFAULT_PARAMS } from '../config.js';
 
-export function createScene(container) {
+function detectMobile() {
+  return (
+    window.matchMedia('(pointer: coarse)').matches ||
+    Math.min(window.innerWidth, window.innerHeight) < 768
+  );
+}
+
+function getTargetPixelRatio(isMobile) {
+  const maxDpr = isMobile ? 1.0 : 1.5;
+  return Math.min(window.devicePixelRatio || 1, maxDpr);
+}
+
+export function createScene(container, onQualityChange = null) {
   const width = window.innerWidth;
   const height = window.innerHeight;
+  let isMobile = detectMobile();
+  const initialDpr = getTargetPixelRatio(isMobile);
 
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(
+    DEFAULT_PARAMS.fov,
+    width / height,
+    0.1,
+    200
+  );
   camera.position.set(...CAMERA_PRESETS.cinematic.position);
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: false, // 풀스크린 레이마칭 + EffectComposer 구조에서는 불필요
     powerPreference: 'high-performance',
   });
+  renderer.setPixelRatio(initialDpr);
   renderer.setSize(width, height);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = DEFAULT_PARAMS.exposure;
   container.appendChild(renderer.domElement);
 
   const composer = new EffectComposer(renderer);
+  composer.setPixelRatio(initialDpr);
+  composer.setSize(width, height);
   composer.addPass(new RenderPass(scene, camera));
 
   const bloomPass = new UnrealBloomPass(
@@ -41,20 +62,31 @@ export function createScene(container) {
   controls.enableDamping = true;
   controls.dampingFactor = 0.05;
   controls.enablePan = false;
-  controls.minDistance = 4.6;
-  controls.maxDistance = 45.0;
+  controls.minDistance = 4.8;
+  controls.maxDistance = 38.0; // 셰이더 탈출 반경(52.0)보다 항상 작게 유지
   controls.autoRotate = DEFAULT_PARAMS.autoRotate;
   controls.autoRotateSpeed = DEFAULT_PARAMS.autoRotateSpeed;
 
   window.addEventListener('resize', () => {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const nextMobile = detectMobile();
+    const dpr = getTargetPixelRatio(nextMobile);
+
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+
+    renderer.setPixelRatio(dpr);
     renderer.setSize(w, h);
+    composer.setPixelRatio(dpr);
     composer.setSize(w, h);
     bloomPass.setSize(w, h);
+
+    if (nextMobile !== isMobile) {
+      isMobile = nextMobile;
+      if (onQualityChange) onQualityChange(isMobile);
+    }
   });
 
-  return { scene, camera, renderer, composer, bloomPass, controls };
+  return { scene, camera, renderer, composer, bloomPass, controls, isMobile };
 }

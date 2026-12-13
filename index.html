@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GARGANTUA // Relativistic Black Hole</title>
+  <title>GARGANTUA // Schwarzschild Raymarching</title>
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
     {
@@ -18,7 +18,7 @@
   <div id="canvas-container"></div>
 
   <header class="hud-header" id="hud-header">
-    <div class="badge" id="hud-badge">INTERSTELLAR // CINEMATIC EDITION</div>
+    <div class="badge" id="hud-badge">GARGANTUA // SCHWARZSCHILD RAYMARCHING</div>
     <h1>GARGANTUA</h1>
     <p>드래그로 시점 회전 · 스크롤로 줌 · <span>H</span> 키로 UI 숨기기</p>
   </header>
@@ -28,10 +28,10 @@
       <label>물리 · 색온도 모드</label>
       <div class="btn-row" id="theme-buttons">
         <button class="pill active" data-theme="interstellar">🎬 인터스텔라</button>
-        <button class="pill" data-theme="scientific">🔭 실제 물리 고증</button>
+        <button class="pill" data-theme="scientific">🔭 상대론적 복사</button>
       </div>
       <div class="mode-desc" id="mode-desc">
-        영화적 예술 각색: 따뜻한 황금·주황 플라즈마와 완화된 도플러 대비로 구현한 시네마틱 가르강튀아.
+        영화적 색보정: 슈바르츠실트 광자 측지선 적분 기반의 황금·주황 강착 원반과 중력 렌즈 아치.
       </div>
     </div>
 
@@ -56,16 +56,16 @@
     <div class="control-group">
       <div class="slider-header">
         <label for="bloom-slider">광자 블룸 강도</label>
-        <span id="bloom-value">0.62</span>
+        <span id="bloom-value">0.45</span>
       </div>
-      <input type="range" id="bloom-slider" min="0.1" max="1.8" step="0.05" value="0.62" />
+      <input type="range" id="bloom-slider" min="0.1" max="1.8" step="0.05" value="0.45" />
     </div>
 
     <div class="control-group toggle-row">
       <label for="autorotate-toggle">자동 공전 카메라</label>
-      <input type="checkbox" id="autorotate-toggle" checked />
+      <input type="checkbox" id="autorotate-toggle" />
     </div>
-  </aside>
+
 
   <script type="module" src="./js/main.js"></script>
 </body>
